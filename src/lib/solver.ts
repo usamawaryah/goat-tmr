@@ -263,6 +263,16 @@ export function checkMix(
     costPerKgDM: 0,
     costPerAnimalDay: 0,
   };
+  // An ingredient the farmer mixed must never drop out silently: if it has no DM %, say so.
+  const noDm = selections
+    .filter((s) => (s.kg ?? 0) > 0)
+    .map((s) => feedsById.get(s.feedId))
+    .filter((f): f is Feed => !!f && !(Number(f.dm) > 0));
+  if (noDm.length > 0)
+    return {
+      ...empty,
+      error: `${noDm.map((f) => f.name).join(", ")}: dry matter (DM %) is empty or 0. Open the Ingredients tab, edit it and fill DM % (for example about 90 for dry fodder, 20 to 25 for green fodder).`,
+    };
   if (items.length === 0) return { ...empty, error: "Type the kg you mixed for at least one ingredient." };
 
   const head = Math.max(1, animals) * Math.max(1, days);

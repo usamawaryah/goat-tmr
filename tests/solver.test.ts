@@ -144,3 +144,12 @@ describe("balance my mix", () => {
     expect(dist(bal)).toBeLessThanOrEqual(dist(formulate(byId, mix, t)) + 1e-6);
   });
 });
+
+it("checkMix names an ingredient with no DM instead of dropping it", () => {
+  const t = computeTargets(defaultAnimal("fattening"));
+  const own = { ...byId.get("wheat-straw")!, id: "custom-x", name: "Mongi ka kara", dm: 0, custom: true };
+  const m = new Map(byId).set(own.id, own);
+  const r = checkMix(m, [{ feedId: "custom-x", price: 0, kg: 10 }, { feedId: "maize-yellow", price: 0, kg: 5 }], t, 1, 1);
+  expect(r.ok).toBe(false);
+  expect(r.error).toContain("Mongi ka kara");
+});
