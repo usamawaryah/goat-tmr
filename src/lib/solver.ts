@@ -17,6 +17,13 @@ const PENALTY = {
   caPHi: 1e5,
 };
 
+/**
+ * Cost of moving one whole unit (100% of DM) away from the farmer's share.
+ * Far below the nutrient penalties, so needs are met first, then the mix
+ * stays as close to the farmer's own as possible.
+ */
+const ANCHOR_WEIGHT = 1000;
+
 /** Price per kg of dry matter from price per kg as fed. */
 export const pricePerKgDM = (price: number, dm: number) => (dm > 0 ? price / (dm / 100) : 0);
 
@@ -32,6 +39,12 @@ export function formulate(
   t: Targets,
   /** Wanda is roughly half of a TMR, so ration safety limits double inside a wanda. */
   limitScale = 1,
+  /**
+   * "Balance my mix": the farmer's own share of each feed (fraction of DM, by
+   * feed id). The solver then stays as close as it can to these shares while
+   * meeting the requirement, instead of chasing the lowest cost.
+   */
+  anchor?: Record<string, number>,
 ): SolveResult {
   const items = selections
     .map((s) => ({ s, f: feedsById.get(s.feedId) }))
@@ -79,7 +92,8 @@ export function formulate(
   const variables: Record<string, Record<string, number>> = {};
   items.forEach(({ f, s }, i) => {
     const v: Record<string, number> = {
-      cost: pricePerKgDM(s.price, f.dm),
+      // with an anchor, cost only breaks ties between equally close mixes
+      cost: pricePerKgDM(s.price, f.dm) * (anchor ? 0.01 : 1),
       total: 1,
       cp: f.cp,
       me: f.me,
@@ -100,6 +114,13 @@ export function formulate(
     if (s.minPct && s.minPct > 0) {
       v[`min${i}`] = 1;
       constraints[`min${i}`] = { min: s.minPct / 100 };
+    }
+    if (anchor) {
+      // x - up + down = farmer's share; every point of change costs ANCHOR_WEIGHT
+      v[`dev${i}`] = 1;
+      constraints[`dev${i}`] = { equal: anchor[f.id] ?? 0 };
+      variables[`up${i}`] = { cost: ANCHOR_WEIGHT, [`dev${i}`]: -1 };
+      variables[`dn${i}`] = { cost: ANCHOR_WEIGHT, [`dev${i}`]: 1 };
     }
     variables[`x${i}`] = v;
   });

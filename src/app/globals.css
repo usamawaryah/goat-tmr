@@ -110,6 +110,9 @@ button.ghost { background: none; border: 1px solid var(--line); border-radius: 8
 .chosen-row .nm { font-size: 14px; overflow-wrap: anywhere; }
 .chosen-row em { font-style: normal; font-size: 12px; display: block; }
 .chosen-row input { padding: 6px; }
+.up { color: var(--brand); white-space: nowrap; }
+.down { color: var(--warn); white-space: nowrap; }
+tr.dropped td { color: var(--muted); }
 .x { border: 0; background: none; font-size: 20px; cursor: pointer; color: var(--muted); }
 .group { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; overflow: hidden; }
 .group-head {

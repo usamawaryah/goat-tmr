@@ -25,6 +25,7 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
   const [selected, setSelected] = useState<Selection[]>([]);
   const [override, setOverride] = useState<Partial<Targets>>({});
   const [result, setResult] = useState<SolveResult | null>(null);
+  const [balanced, setBalanced] = useState<SolveResult | null>(null);
 
   const feedsById = useMemo(() => new Map(feeds.map((f) => [f.id, f])), [feeds]);
   const available = useMemo(
@@ -43,11 +44,13 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
     setAnimal({ ...defaultAnimal(c), weight: c === "kids" || c === "buck" ? defaultAnimal(c).weight : animal.weight });
     setOverride({});
     setResult(null);
+    setBalanced(null);
   };
 
   const set = <K extends keyof AnimalInput>(k: K, v: AnimalInput[K]) => {
     setAnimal((a) => ({ ...a, [k]: v }));
     setResult(null);
+    setBalanced(null);
   };
 
   const run = () => {
@@ -56,6 +59,7 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
       ...d,
       prices: { ...d.prices, ...Object.fromEntries(selected.map((s) => [s.feedId, s.price])) },
     }));
+    setBalanced(null);
     setResult(
       mode === "check"
         ? checkMix(feedsById, selected, targets, animals, days)
@@ -64,8 +68,16 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
     setTimeout(() => document.getElementById("result")?.scrollIntoView({ behavior: "smooth" }), 50);
   };
 
-  const saveFormula = (name: string) => {
-    if (!result) return;
+  /** Keep the farmer's ingredients and proportions, and fix only what the requirement needs. */
+  const balance = () => {
+    if (!result?.ok) return;
+    const anchor = Object.fromEntries(result.lines.map((l) => [l.feed.id, l.dmPct / 100]));
+    setBalanced(formulate(feedsById, selected, targets, 1, anchor));
+    setTimeout(() => document.getElementById("balanced")?.scrollIntoView({ behavior: "smooth" }), 50);
+  };
+
+  const saveFormula = (name: string, res: SolveResult | null = result, m: Mode = mode) => {
+    if (!res) return;
     store.update((d) => ({
       ...d,
       history: [
@@ -73,13 +85,13 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
           id: newId(),
           name,
           date: new Date().toISOString(),
-          mode,
+          mode: m,
           animal: effectiveAnimal,
           targets,
           selections: selected,
           animals: mode === "wanda" ? batchKg : animals,
           days: mode === "wanda" ? 1 : days,
-          result,
+          result: res,
         },
         ...d.history,
       ],
@@ -222,7 +234,8 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
             {male && <p className="muted span2">Males: Ca:P kept at least 2:1. Add ammonium chloride (0.5%) to help prevent urinary stones.</p>}
           </div>
         )}
-        <TargetsEditor mode={mode} base={baseTargets} override={override} onChange={(o) => { setOverride(o); setResult(null); }} />
+        <TargetsEditor mode={mode} base={baseTargets} override={override} onChange={(o) => { setOverride(o); setResult(null);
+    setBalanced(null); }} />
       </section>
 
       <section className="card no-print">
@@ -238,6 +251,7 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
           onChange={(s) => {
             setSelected(s);
             setResult(null);
+    setBalanced(null);
           }}
         />
         <button className="primary big" disabled={selected.length === 0} onClick={run}>
@@ -258,6 +272,38 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
           batchKg={batchKg}
           onSave={saveFormula}
           onSaveIngredient={mode === "wanda" ? saveAsIngredient : undefined}
+        />
+      )}
+
+      {mode === "check" && result?.ok && (
+        <section className="card no-print">
+          <h2>Make a balanced TMR from this mix</h2>
+          <p className="muted">
+            Keeps your ingredients and stays as close as possible to your amounts, changing only what is needed to meet the
+            requirement for {c.label.toLowerCase()}. Tick extra ingredients above (with 0 kg) if you want the app to be able to
+            use them too.
+          </p>
+          <button className="primary big" onClick={balance}>
+            Balance my mix
+          </button>
+        </section>
+      )}
+
+      {balanced && result && (
+        <ResultView
+          id="balanced"
+          mode="tmr"
+          heading="Balanced TMR from your mix"
+          title={`TMR from my mix - ${c.label} ${animal.weight} kg - ${new Date().toLocaleDateString("en-GB")}`}
+          compare={result.lines.map((l) => ({ id: l.feed.id, name: l.feed.name, asFedPct: l.asFedPct }))}
+          category={c.label}
+          animal={effectiveAnimal}
+          targets={targets}
+          result={balanced}
+          animals={animals}
+          days={days}
+          batchKg={batchKg}
+          onSave={(name) => saveFormula(name, balanced, "tmr")}
         />
       )}
     </div>

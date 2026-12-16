@@ -120,3 +120,27 @@ describe("checkMix", () => {
     expect(checkMix(byId, [{ feedId: "wheat-straw", price: 0 }], t, 1, 1).ok).toBe(false);
   });
 });
+
+describe("balance my mix", () => {
+  it("meets the requirement while staying close to the farmer's mix", () => {
+    const t = computeTargets(defaultAnimal("fattening"));
+    const mix = [
+      { feedId: "wheat-straw", price: 25, kg: 20 },
+      { feedId: "berseem-full-bloom", price: 8, kg: 40 },
+      { feedId: "maize-yellow", price: 85, kg: 25 },
+      { feedId: "wheat-bran", price: 70, kg: 15 },
+      { feedId: "cotton-seed-cake-undec", price: 95, kg: 5 },
+      { feedId: "calcium-carbonate", price: 30, kg: 0 },
+    ];
+    const own = checkMix(byId, mix, t, 10, 1);
+    expect(own.shortfalls.length).toBeGreaterThan(0);
+    const anchor = Object.fromEntries(own.lines.map((l) => [l.feed.id, l.dmPct / 100]));
+    const bal = formulate(byId, mix, t, 1, anchor);
+    expect(bal.ok).toBe(true);
+    expect(bal.shortfalls.filter((s) => ["cp", "me", "ca", "caP"].includes(s.key))).toEqual([]);
+    // the least-cost answer moves further from the farmer's mix than the balanced one
+    const dist = (r: typeof bal) =>
+      own.lines.reduce((a, l) => a + Math.abs((r.lines.find((x) => x.feed.id === l.feed.id)?.dmPct ?? 0) - l.dmPct), 0);
+    expect(dist(bal)).toBeLessThanOrEqual(dist(formulate(byId, mix, t)) + 1e-6);
+  });
+});
