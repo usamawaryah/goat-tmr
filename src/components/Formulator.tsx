@@ -1,16 +1,16 @@
 "use client";
 import { useMemo, useState } from "react";
 import { CATEGORIES, computeTargets, defaultAnimal, plannerAdg, wandaTargets } from "@/lib/requirements";
-import { formulate } from "@/lib/solver";
+import { checkMix, formulate } from "@/lib/solver";
 import { WANDA_GROUPS } from "@/lib/feeds";
 import { newId, type Store } from "@/lib/storage";
-import type { AnimalInput, CategoryId, Feed, Selection, SolveResult, Targets } from "@/lib/types";
+import type { Mode, AnimalInput, CategoryId, Feed, Selection, SolveResult, Targets } from "@/lib/types";
 import IngredientPicker from "./IngredientPicker";
 import ResultView from "./ResultView";
 import TargetsEditor from "./TargetsEditor";
 
 interface Props {
-  mode: "tmr" | "wanda";
+  mode: Mode;
   feeds: Feed[];
   store: Store;
   onSaved: () => void;
@@ -56,7 +56,11 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
       ...d,
       prices: { ...d.prices, ...Object.fromEntries(selected.map((s) => [s.feedId, s.price])) },
     }));
-    setResult(formulate(feedsById, selected, targets, mode === "wanda" ? 2 : 1));
+    setResult(
+      mode === "check"
+        ? checkMix(feedsById, selected, targets, animals, days)
+        : formulate(feedsById, selected, targets, mode === "wanda" ? 2 : 1),
+    );
     setTimeout(() => document.getElementById("result")?.scrollIntoView({ behavior: "smooth" }), 50);
   };
 
@@ -152,7 +156,13 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
           <div className="grid">
             <Num label="Body weight (kg)" value={animal.weight} onChange={(v) => set("weight", v)} />
             <Num label="Number of animals" value={animals} onChange={setAnimals} />
-            <Num label="Days to mix for" value={days} onChange={setDays} />
+            <Num label={mode === "check" ? "Days this batch is for" : "Days to mix for"} value={days} onChange={setDays} />
+            {mode === "check" && (
+              <p className="muted span2">
+                Type how many animals eat this batch and for how many days. The app divides your kg by animals × days to show
+                kg per animal per day.
+              </p>
+            )}
             {category === "pregnant" && (
               <>
                 <label>
@@ -217,19 +227,21 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
 
       <section className="card no-print">
         <h2>
-          <span className="step">3</span> What do you have, and at what rate?
+          <span className="step">3</span>{" "}
+          {mode === "check" ? "What did you mix, and how many kg?" : "What do you have, and at what rate?"}
         </h2>
         <IngredientPicker
           feeds={available}
           selected={selected}
           prices={store.data.prices}
+          amounts={mode === "check"}
           onChange={(s) => {
             setSelected(s);
             setResult(null);
           }}
         />
         <button className="primary big" disabled={selected.length === 0} onClick={run}>
-          {mode === "wanda" ? "Make wanda" : "Make TMR"}
+          {mode === "wanda" ? "Make wanda" : mode === "check" ? "Check my mix" : "Make TMR"}
         </button>
       </section>
 

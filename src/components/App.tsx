@@ -5,10 +5,11 @@ import Formulator from "./Formulator";
 import Library from "./Library";
 import History from "./History";
 
-type Tab = "tmr" | "wanda" | "library" | "saved";
+type Tab = "tmr" | "check" | "wanda" | "library" | "saved";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "tmr", label: "Make TMR" },
+  { id: "check", label: "Check My Mix" },
   { id: "wanda", label: "Make Wanda" },
   { id: "library", label: "Ingredients" },
   { id: "saved", label: "Saved" },
@@ -39,7 +40,7 @@ export default function App() {
         </nav>
       </header>
       <main>
-        {!store.ready ? null : tab === "tmr" || tab === "wanda" ? (
+        {!store.ready ? null : tab === "tmr" || tab === "wanda" || tab === "check" ? (
           <Formulator key={tab} mode={tab} feeds={feeds} store={store} onSaved={() => setTab("saved")} />
         ) : tab === "library" ? (
           <Library feeds={feeds} store={store} />

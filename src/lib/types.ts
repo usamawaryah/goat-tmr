@@ -1,3 +1,5 @@
+export type Mode = "tmr" | "wanda" | "check";
+
 export type FeedGroup =
   | "grain"
   | "protein"
@@ -83,6 +85,7 @@ export interface Selection {
   price: number; // Rs per kg as fed
   minPct?: number; // % of DM, optional
   maxPct?: number; // % of DM, optional user limit
+  kg?: number; // "Check my mix": kg as fed that the farmer actually put in the batch
 }
 
 export interface SolvedLine {
@@ -130,4 +133,6 @@ export interface SolveResult {
   costPerKgAsFed: number;
   costPerKgDM: number;
   costPerAnimalDay: number;
+  /** "Check my mix": kg of dry matter each animal gets per day from the batch. */
+  dmPerAnimal?: number;
 }

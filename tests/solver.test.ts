@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FEEDS } from "../src/lib/feeds";
 import { computeTargets, defaultAnimal, wandaTargets } from "../src/lib/requirements";
-import { formulate } from "../src/lib/solver";
+import { checkMix, formulate } from "../src/lib/solver";
 
 const byId = new Map(DEFAULT_FEEDS.map((f) => [f.id, f]));
 const sel = (pairs: [string, number][]) => pairs.map(([feedId, price]) => ({ feedId, price }));
@@ -86,5 +86,37 @@ describe("formulate", () => {
     expect(r.ok).toBe(true);
     expect(r.shortfalls).toEqual([]);
     expect(r.analysis.cp).toBeGreaterThanOrEqual(15.9);
+  });
+});
+
+describe("checkMix", () => {
+  const t = computeTargets(defaultAnimal("fattening"));
+  const mix = [
+    { feedId: "wheat-straw", price: 25, kg: 20 },
+    { feedId: "berseem-full-bloom", price: 8, kg: 40 },
+    { feedId: "maize-yellow", price: 85, kg: 25 },
+    { feedId: "wheat-bran", price: 70, kg: 15 },
+  ];
+
+  it("reports the farmer's own kg as % as fed and per animal", () => {
+    const r = checkMix(byId, mix, t, 10, 2);
+    expect(r.ok).toBe(true);
+    const pct = Object.fromEntries(r.lines.map((l) => [l.feed.id, l.asFedPct]));
+    expect(pct["berseem-full-bloom"]).toBeCloseTo(40, 5);
+    expect(pct["wheat-straw"]).toBeCloseTo(20, 5);
+    expect(r.lines.reduce((a, l) => a + l.dmPct, 0)).toBeCloseTo(100, 5);
+    const straw = r.lines.find((l) => l.feed.id === "wheat-straw")!;
+    expect(straw.asFedKg).toBeCloseTo(1, 5); // 20 kg / (10 animals x 2 days)
+    expect(r.costPerKgAsFed).toBeCloseTo((20 * 25 + 40 * 8 + 25 * 85 + 15 * 70) / 100, 5);
+    expect(r.dmPerAnimal).toBeGreaterThan(0);
+  });
+
+  it("flags too little feed for the number of animals", () => {
+    const r = checkMix(byId, mix, t, 100, 7);
+    expect(r.shortfalls.some((s) => s.key === "dmiLo")).toBe(true);
+  });
+
+  it("ignores ingredients with no kg and errors when nothing is entered", () => {
+    expect(checkMix(byId, [{ feedId: "wheat-straw", price: 0 }], t, 1, 1).ok).toBe(false);
   });
 });

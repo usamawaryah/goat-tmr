@@ -30,7 +30,7 @@ export default function History({ store }: { store: Store; feeds: Feed[] }) {
                   <span>
                     <b>{h.name}</b>
                     <small className="muted">
-                      {h.mode === "wanda" ? "Wanda" : "TMR"} · {cat} · {new Date(h.date).toLocaleString("en-GB")} · Rs{" "}
+                      {h.mode === "wanda" ? "Wanda" : h.mode === "check" ? "My mix" : "TMR"} · {cat} · {new Date(h.date).toLocaleString("en-GB")} · Rs{" "}
                       {Math.round(h.result.costPerKgAsFed)}/kg
                     </small>
                   </span>

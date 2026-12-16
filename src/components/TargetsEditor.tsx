@@ -19,7 +19,7 @@ export default function TargetsEditor({
   override,
   onChange,
 }: {
-  mode: "tmr" | "wanda";
+  mode: "tmr" | "wanda" | "check";
   base: Targets;
   override: Partial<Targets>;
   onChange: (o: Partial<Targets>) => void;
@@ -29,12 +29,12 @@ export default function TargetsEditor({
   return (
     <details className="targets">
       <summary>
-        Requirement: {mode === "tmr" && <>DMI {t.dmiKg} kg/day · </>}CP {t.cp}% · ME {t.me} Mcal/kg · Ca {t.ca}% · P {t.p}%
-        {mode === "tmr" && <> · roughage ≥ {t.forageMin}%</>}
+        Requirement: {mode !== "wanda" && <>DMI {t.dmiKg} kg/day · </>}CP {t.cp}% · ME {t.me} Mcal/kg · Ca {t.ca}% · P {t.p}%
+        {mode !== "wanda" && <> · roughage ≥ {t.forageMin}%</>}
         {changed && <em> (edited)</em>} <span className="link">Edit</span>
       </summary>
       <div className="grid">
-        {FIELDS.filter((f) => mode === "tmr" || !f.tmrOnly).map((f) => (
+        {FIELDS.filter((f) => mode !== "wanda" || !f.tmrOnly).map((f) => (
           <label key={f.k}>
             {f.label}
             <input
