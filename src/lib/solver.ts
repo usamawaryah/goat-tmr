@@ -217,3 +217,91 @@ export function findShortfalls(a: Analysis, t: Targets): Shortfall[] {
     out.push({ key: "forageMax", label: "Roughage (too high)", need: t.forageMax, got: a.forage, unit: "%", advice: "Wanda should not contain roughage." });
   return out;
 }
+
+/**
+ * "Check my mix": the farmer enters the kg (as fed) of each ingredient they
+ * actually mixed. No optimisation: work out each ingredient's share, kg per
+ * animal per day, and how the mix compares with the requirement.
+ */
+export function checkMix(
+  feedsById: Map<string, Feed>,
+  selections: Selection[],
+  t: Targets,
+  animals: number,
+  days: number,
+): SolveResult {
+  const items = selections
+    .map((s) => ({ s, f: feedsById.get(s.feedId), kg: Math.max(0, s.kg ?? 0) }))
+    .filter((x): x is { s: Selection; f: Feed; kg: number } => !!x.f && x.f.dm > 0 && x.kg > 0);
+  const empty: SolveResult = {
+    ok: false,
+    lines: [],
+    analysis: analyze([]),
+    shortfalls: [],
+    costPerKgAsFed: 0,
+    costPerKgDM: 0,
+    costPerAnimalDay: 0,
+  };
+  if (items.length === 0) return { ...empty, error: "Type the kg you mixed for at least one ingredient." };
+
+  const head = Math.max(1, animals) * Math.max(1, days);
+  const totalAsFed = items.reduce((a, x) => a + x.kg, 0);
+  const dmKgOf = (x: { f: Feed; kg: number }) => (x.kg * x.f.dm) / 100;
+  const totalDM = items.reduce((a, x) => a + dmKgOf(x), 0);
+
+  const lines: SolvedLine[] = items
+    .map((x) => ({
+      feed: x.f,
+      price: x.s.price,
+      dmPct: (dmKgOf(x) / totalDM) * 100,
+      asFedPct: (x.kg / totalAsFed) * 100,
+      dmKg: dmKgOf(x) / head,
+      asFedKg: x.kg / head,
+    }))
+    .sort((a, b) => b.asFedPct - a.asFedPct);
+
+  const analysis = analyze(items.map((x) => ({ f: x.f, frac: dmKgOf(x) / totalDM })));
+  const totalCost = items.reduce((a, x) => a + x.kg * x.s.price, 0);
+  const dmPerAnimal = totalDM / head;
+  const shortfalls = findShortfalls(analysis, t);
+  if (t.dmiKg > 0) {
+    if (dmPerAnimal < t.dmiKg * 0.9)
+      shortfalls.push({
+        key: "dmiLo",
+        label: "Feed per animal (too little)",
+        need: t.dmiKg,
+        got: dmPerAnimal,
+        unit: " kg DM",
+        advice: "The batch is not enough for this many animals and days. Mix more, or the animals will eat less than they need.",
+      });
+    if (dmPerAnimal > t.dmiKg * 1.2)
+      shortfalls.push({
+        key: "dmiHi",
+        label: "Feed per animal (more than they can eat)",
+        need: t.dmiKg,
+        got: dmPerAnimal,
+        unit: " kg DM",
+        advice: "Goats cannot eat this much; expect leftovers. Mix less, or it will last more days.",
+      });
+  }
+  return {
+    ok: true,
+    lines,
+    analysis,
+    shortfalls: [...shortfalls, ...findExcess(analysis, t)],
+    costPerKgAsFed: totalCost / totalAsFed,
+    costPerKgDM: totalCost / totalDM,
+    costPerAnimalDay: totalCost / head,
+    dmPerAnimal,
+  };
+}
+
+/** Nutrients well above need: wasted money, and for protein and energy, health risks. */
+export function findExcess(a: Analysis, t: Targets): Shortfall[] {
+  const out: Shortfall[] = [];
+  if (t.cp > 0 && a.cp > t.cp + 4)
+    out.push({ key: "cpHi", label: "Crude protein (much more than needed)", need: t.cp, got: a.cp, unit: "%", advice: "Extra protein is wasted money and passes out as urea. Use less oil cake or berseem, or more grain or straw." });
+  if (t.me > 0 && a.me > t.me + 0.4 && a.forage < 40)
+    out.push({ key: "meHi", label: "Energy (very high, low roughage)", need: t.me, got: a.me, unit: "Mcal/kg", advice: "Too much grain with little roughage can cause acidosis (bloat, diarrhoea). Add straw or green fodder and bring grain down slowly." });
+  return out;
+}

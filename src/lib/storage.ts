@@ -1,13 +1,13 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_FEEDS } from "./feeds";
-import type { AnimalInput, Feed, Selection, SolveResult, Targets } from "./types";
+import type { Mode, AnimalInput, Feed, Selection, SolveResult, Targets } from "./types";
 
 export interface SavedFormula {
   id: string;
   name: string;
   date: string;
-  mode: "tmr" | "wanda";
+  mode: Mode;
   animal: AnimalInput;
   targets: Targets;
   selections: Selection[];

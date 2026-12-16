@@ -8,9 +8,11 @@ interface Props {
   selected: Selection[];
   prices: Record<string, number>;
   onChange: (s: Selection[]) => void;
+  /** "Check my mix": ask for kg mixed instead of min/max limits. */
+  amounts?: boolean;
 }
 
-export default function IngredientPicker({ feeds, selected, prices, onChange }: Props) {
+export default function IngredientPicker({ feeds, selected, prices, onChange, amounts }: Props) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const byId = useMemo(() => new Map(feeds.map((f) => [f.id, f])), [feeds]);
@@ -32,12 +34,21 @@ export default function IngredientPicker({ feeds, selected, prices, onChange }: 
   return (
     <div className="picker">
       {selected.length > 0 && (
-        <div className="chosen">
+        <div className={"chosen" + (amounts ? " amounts" : "")}>
           <div className="chosen-head">
             <span>Selected ({selected.length})</span>
-            <span>Rate Rs/kg</span>
-            <span title="Optional limits, % of ration dry matter">Min %</span>
-            <span>Max %</span>
+            {amounts ? (
+              <>
+                <span>kg mixed</span>
+                <span>Rate Rs/kg</span>
+              </>
+            ) : (
+              <>
+                <span>Rate Rs/kg</span>
+                <span title="Optional limits, % of ration dry matter">Min %</span>
+                <span>Max %</span>
+              </>
+            )}
             <span />
           </div>
           {selected.map((s) => {
@@ -50,16 +61,28 @@ export default function IngredientPicker({ feeds, selected, prices, onChange }: 
                   {f.warning && f.group !== "wanda" && <em className="warn"> ⚠ {f.warning}</em>}
                   {f.maxPct != null && <small className="muted"> (safety max {f.maxPct}%)</small>}
                 </span>
+                {amounts && (
+                  <input type="number" inputMode="decimal" min={0} aria-label={`kg of ${f.name} mixed`} value={s.kg ?? ""}
+                    placeholder="kg" onChange={(e) => patch(s.feedId, { kg: e.target.value === "" ? undefined : Number(e.target.value) })} />
+                )}
                 <input type="number" inputMode="decimal" min={0} aria-label={`Rate for ${f.name}`} value={s.price}
                   onChange={(e) => patch(s.feedId, { price: Number(e.target.value) })} />
+                {!amounts && <>
                 <input type="number" inputMode="decimal" min={0} max={100} aria-label={`Minimum for ${f.name}`} value={s.minPct ?? ""}
                   placeholder="-" onChange={(e) => patch(s.feedId, { minPct: e.target.value === "" ? undefined : Number(e.target.value) })} />
                 <input type="number" inputMode="decimal" min={0} max={100} aria-label={`Maximum for ${f.name}`} value={s.maxPct ?? ""}
                   placeholder="-" onChange={(e) => patch(s.feedId, { maxPct: e.target.value === "" ? undefined : Number(e.target.value) })} />
+                </>}
                 <button className="x" aria-label={`Remove ${f.name}`} onClick={() => toggle(f)}>×</button>
               </div>
             );
           })}
+          {amounts && (
+            <p className="small">
+              <b>Total mixed: {selected.reduce((a, s) => a + (s.kg ?? 0), 0).toLocaleString("en-PK", { maximumFractionDigits: 2 })} kg</b>{" "}
+              <span className="muted">(as fed: fresh weight for green fodder)</span>
+            </p>
+          )}
           <p className="muted small">Rate is per kg as you buy it (fresh weight for green fodder). Leave 0 for your own fodder if you don&apos;t want it priced.</p>
         </div>
       )}
