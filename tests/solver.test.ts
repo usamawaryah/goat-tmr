@@ -99,25 +99,29 @@ describe("checkMix", () => {
   ];
 
   it("reports the farmer's own kg as % as fed and per animal", () => {
-    const r = checkMix(byId, mix, t, 10, 2);
+    const r = checkMix(byId, mix, t, 10);
     expect(r.ok).toBe(true);
     const pct = Object.fromEntries(r.lines.map((l) => [l.feed.id, l.asFedPct]));
     expect(pct["berseem-full-bloom"]).toBeCloseTo(40, 5);
     expect(pct["wheat-straw"]).toBeCloseTo(20, 5);
     expect(r.lines.reduce((a, l) => a + l.dmPct, 0)).toBeCloseTo(100, 5);
-    const straw = r.lines.find((l) => l.feed.id === "wheat-straw")!;
-    expect(straw.asFedKg).toBeCloseTo(1, 5); // 20 kg / (10 animals x 2 days)
     expect(r.costPerKgAsFed).toBeCloseTo((20 * 25 + 40 * 8 + 25 * 85 + 15 * 70) / 100, 5);
-    expect(r.dmPerAnimal).toBeGreaterThan(0);
+    // each animal gets its required DM per day from this mix
+    const dmDay = r.lines.reduce((a, l) => a + l.asFedKg * (l.feed.dm / 100), 0);
+    expect(dmDay).toBeCloseTo(t.dmiKg, 5);
   });
 
-  it("flags too little feed for the number of animals", () => {
-    const r = checkMix(byId, mix, t, 100, 7);
-    expect(r.shortfalls.some((s) => s.key === "dmiLo")).toBe(true);
+  it("treats the kg as one batch: a big batch lasts longer, it is not eaten in a day", () => {
+    const small = checkMix(byId, mix, t, 10);
+    const big = checkMix(byId, mix.map((m) => ({ ...m, kg: m.kg * 6 })), t, 10);
+    expect(big.batchKg).toBeCloseTo(600, 5);
+    expect(big.batchDays!).toBeCloseTo(small.batchDays! * 6, 5);
+    expect(big.lines[0].asFedKg).toBeCloseTo(small.lines[0].asFedKg, 5);
+    expect(big.shortfalls.map((s) => s.key)).toEqual(small.shortfalls.map((s) => s.key));
   });
 
   it("ignores ingredients with no kg and errors when nothing is entered", () => {
-    expect(checkMix(byId, [{ feedId: "wheat-straw", price: 0 }], t, 1, 1).ok).toBe(false);
+    expect(checkMix(byId, [{ feedId: "wheat-straw", price: 0 }], t, 1).ok).toBe(false);
   });
 });
 
@@ -132,7 +136,7 @@ describe("balance my mix", () => {
       { feedId: "cotton-seed-cake-undec", price: 95, kg: 5 },
       { feedId: "calcium-carbonate", price: 30, kg: 0 },
     ];
-    const own = checkMix(byId, mix, t, 10, 1);
+    const own = checkMix(byId, mix, t, 10);
     expect(own.shortfalls.length).toBeGreaterThan(0);
     const anchor = Object.fromEntries(own.lines.map((l) => [l.feed.id, l.dmPct / 100]));
     const bal = formulate(byId, mix, t, 1, anchor);
@@ -149,7 +153,7 @@ it("checkMix names an ingredient with no DM instead of dropping it", () => {
   const t = computeTargets(defaultAnimal("fattening"));
   const own = { ...byId.get("wheat-straw")!, id: "custom-x", name: "Mongi ka kara", dm: 0, custom: true };
   const m = new Map(byId).set(own.id, own);
-  const r = checkMix(m, [{ feedId: "custom-x", price: 0, kg: 10 }, { feedId: "maize-yellow", price: 0, kg: 5 }], t, 1, 1);
+  const r = checkMix(m, [{ feedId: "custom-x", price: 0, kg: 10 }, { feedId: "maize-yellow", price: 0, kg: 5 }], t, 1);
   expect(r.ok).toBe(false);
   expect(r.error).toContain("Mongi ka kara");
 });

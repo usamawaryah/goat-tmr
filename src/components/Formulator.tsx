@@ -62,7 +62,7 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
     setBalanced(null);
     setResult(
       mode === "check"
-        ? checkMix(feedsById, selected, targets, animals, days)
+        ? checkMix(feedsById, selected, targets, animals)
         : formulate(feedsById, selected, targets, mode === "wanda" ? 2 : 1),
     );
     setTimeout(() => document.getElementById("result")?.scrollIntoView({ behavior: "smooth" }), 50);
@@ -72,7 +72,13 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
   const balance = () => {
     if (!result?.ok) return;
     const anchor = Object.fromEntries(result.lines.map((l) => [l.feed.id, l.dmPct / 100]));
-    setBalanced(formulate(feedsById, selected, targets, 1, anchor));
+    const b = formulate(feedsById, selected, targets, 1, anchor);
+    if (b.ok && result.batchKg != null && targets.dmiKg > 0) {
+      // same batch size as the farmer's, so the kg are easy to compare
+      b.batchKg = result.batchKg;
+      b.batchDays = (result.batchKg * b.analysis.dm) / 100 / (targets.dmiKg * Math.max(1, animals));
+    }
+    setBalanced(b);
     setTimeout(() => document.getElementById("balanced")?.scrollIntoView({ behavior: "smooth" }), 50);
   };
 
@@ -168,12 +174,13 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
           <div className="grid">
             <Num label="Body weight (kg)" value={animal.weight} onChange={(v) => set("weight", v)} />
             <Num label="Number of animals" value={animals} onChange={setAnimals} />
-            <Num label={mode === "check" ? "Days this batch is for" : "Days to mix for"} value={days} onChange={setDays} />
-            {mode === "check" && (
+            {mode === "check" ? (
               <p className="muted span2">
-                Type how many animals eat this batch and for how many days. The app divides your kg by animals × days to show
-                kg per animal per day.
+                Type the kg of your whole batch below. The app shows how many kg of this mix to give each animal per day, and
+                how many days the batch lasts for this number of animals.
               </p>
+            ) : (
+              <Num label="Days to mix for" value={days} onChange={setDays} />
             )}
             {category === "pregnant" && (
               <>
@@ -214,6 +221,12 @@ export default function Formulator({ mode, feeds, store, onSaved }: Props) {
                   disabled={planned != null}
                   onChange={(v) => set("adg", v)}
                 />
+                {effectiveAnimal.adg <= 0 && (
+                  <p className="warn span2">
+                    Daily gain is 0, so protein and energy need is only for maintenance (no weight gain). Type a daily gain, or
+                    in the Eid planner a target weight above today&apos;s weight.
+                  </p>
+                )}
                 {category === "fattening" && (
                   <div className="planner span2">
                     <strong>Eid planner</strong> (optional): fill both to work out the daily gain.

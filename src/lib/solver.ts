@@ -249,7 +249,6 @@ export function checkMix(
   selections: Selection[],
   t: Targets,
   animals: number,
-  days: number,
 ): SolveResult {
   const items = selections
     .map((s) => ({ s, f: feedsById.get(s.feedId), kg: Math.max(0, s.kg ?? 0) }))
@@ -275,55 +274,20 @@ export function checkMix(
     };
   if (items.length === 0) return { ...empty, error: "Type the kg you mixed for at least one ingredient." };
 
-  const head = Math.max(1, animals) * Math.max(1, days);
   const totalAsFed = items.reduce((a, x) => a + x.kg, 0);
   const dmKgOf = (x: { f: Feed; kg: number }) => (x.kg * x.f.dm) / 100;
   const totalDM = items.reduce((a, x) => a + dmKgOf(x), 0);
+  const parts = items.map((x) => ({ f: x.f, price: x.s.price, frac: dmKgOf(x) / totalDM }));
 
-  const lines: SolvedLine[] = items
-    .map((x) => ({
-      feed: x.f,
-      price: x.s.price,
-      dmPct: (dmKgOf(x) / totalDM) * 100,
-      asFedPct: (x.kg / totalAsFed) * 100,
-      dmKg: dmKgOf(x) / head,
-      asFedKg: x.kg / head,
-    }))
-    .sort((a, b) => b.asFedPct - a.asFedPct);
-
-  const analysis = analyze(items.map((x) => ({ f: x.f, frac: dmKgOf(x) / totalDM })));
-  const totalCost = items.reduce((a, x) => a + x.kg * x.s.price, 0);
-  const dmPerAnimal = totalDM / head;
-  const shortfalls = findShortfalls(analysis, t);
-  if (t.dmiKg > 0) {
-    if (dmPerAnimal < t.dmiKg * 0.9)
-      shortfalls.push({
-        key: "dmiLo",
-        label: "Feed per animal (too little)",
-        need: t.dmiKg,
-        got: dmPerAnimal,
-        unit: " kg DM",
-        advice: "The batch is not enough for this many animals and days. Mix more, or the animals will eat less than they need.",
-      });
-    if (dmPerAnimal > t.dmiKg * 1.2)
-      shortfalls.push({
-        key: "dmiHi",
-        label: "Feed per animal (more than they can eat)",
-        need: t.dmiKg,
-        got: dmPerAnimal,
-        unit: " kg DM",
-        advice: "Goats cannot eat this much; expect leftovers. Mix less, or it will last more days.",
-      });
-  }
+  // The kg typed are one whole batch. Each animal eats its required dry
+  // matter per day of this mix; the batch lasts as long as its DM allows.
+  const res = buildResult(parts, t);
+  const dailyDM = t.dmiKg * Math.max(1, animals);
   return {
-    ok: true,
-    lines,
-    analysis,
-    shortfalls: [...shortfalls, ...findExcess(analysis, t)],
-    costPerKgAsFed: totalCost / totalAsFed,
-    costPerKgDM: totalCost / totalDM,
-    costPerAnimalDay: totalCost / head,
-    dmPerAnimal,
+    ...res,
+    shortfalls: [...res.shortfalls, ...findExcess(res.analysis, t)],
+    batchKg: totalAsFed,
+    batchDays: dailyDM > 0 ? totalDM / dailyDM : undefined,
   };
 }
 
