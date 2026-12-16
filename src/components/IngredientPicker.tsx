@@ -60,6 +60,7 @@ export default function IngredientPicker({ feeds, selected, prices, onChange, am
                   {f.name}
                   {f.warning && f.group !== "wanda" && <em className="warn"> ⚠ {f.warning}</em>}
                   {f.maxPct != null && <small className="muted"> (safety max {f.maxPct}%)</small>}
+                  {!(Number(f.dm) > 0) && <em className="warn"> ⚠ DM % missing: fill it in the Ingredients tab</em>}
                 </span>
                 {amounts && (
                   <input type="number" inputMode="decimal" min={0} aria-label={`kg of ${f.name} mixed`} value={s.kg ?? ""}

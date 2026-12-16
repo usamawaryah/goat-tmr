@@ -13,6 +13,10 @@ interface Props {
   days: number;
   batchKg: number;
   title?: string;
+  /** Heading shown instead of the default one. */
+  heading?: string;
+  /** "Balance my mix": the farmer's own mix (% as fed by feed id) to show next to the new one. */
+  compare?: { id: string; name: string; asFedPct: number }[];
   onSave?: (name: string) => void;
   onSaveIngredient?: (name: string) => string | undefined;
 }
@@ -40,8 +44,15 @@ export default function ResultView(p: Props) {
   }
 
   const batchFactor = mode === "wanda" ? p.batchKg / 100 : p.animals * p.days;
-  const batchTotal = r.lines.reduce((a, l) => a + (mode === "wanda" ? l.asFedPct * batchFactor : l.asFedKg * batchFactor), 0);
-  const kgOf = (l: SolveResult["lines"][number]) => (mode === "wanda" ? l.asFedPct * batchFactor : l.asFedKg * batchFactor);
+  // "Check my mix": the farmer's own batch; kg in batch follow their total.
+  const ownBatch = r.batchKg;
+  const kgOf = (l: SolveResult["lines"][number]) =>
+    ownBatch != null ? (l.asFedPct / 100) * ownBatch : mode === "wanda" ? l.asFedPct * batchFactor : l.asFedKg * batchFactor;
+  const batchTotal = r.lines.reduce((a, l) => a + kgOf(l), 0);
+  const lasts =
+    r.batchDays != null
+      ? `Lasts about ${r.batchDays >= 10 ? Math.round(r.batchDays) : f1(r.batchDays)} day(s) for ${p.animals} animal(s)`
+      : "";
   const a = r.analysis;
   const caP = a.p > 0 ? a.ca / a.p : 0;
 
@@ -56,14 +67,6 @@ export default function ResultView(p: Props) {
       ? [
           { label: "NDF fiber", need: `≥ ${f1(t.ndfMin)}%`, got: `${f1(a.ndf)}%`, ok: a.ndf >= t.ndfMin - 0.5 },
           { label: "Roughage", need: `≥ ${f1(t.forageMin)}%`, got: `${f1(a.forage)}%`, ok: a.forage >= t.forageMin - 0.5 },
-          ...(mode === "check" && r.dmPerAnimal != null
-            ? [{
-                label: "Dry matter per animal/day",
-                need: `${f2(t.dmiKg)} kg`,
-                got: `${f2(r.dmPerAnimal)} kg`,
-                ok: r.dmPerAnimal >= t.dmiKg * 0.9 && r.dmPerAnimal <= t.dmiKg * 1.2,
-              }]
-            : []),
         ]
       : []),
     { label: "Fat (EE)", need: `≤ ${f1(t.eeMax)}%`, got: `${f1(a.ee)}%`, ok: a.ee <= t.eeMax + 0.1 },
@@ -77,7 +80,9 @@ export default function ResultView(p: Props) {
     const head =
       mode === "wanda"
         ? `*${name}*\nBatch ${Math.round(p.batchKg)} kg (as fed)`
-        : `*${name}*\n${p.animals} animals × ${p.days} day(s), ${p.animal.weight} kg each`;
+        : ownBatch != null
+          ? `*${name}*\nBatch ${f1(ownBatch)} kg (as fed). ${lasts}, ${p.animal.weight} kg each`
+          : `*${name}*\n${p.animals} animals × ${p.days} day(s), ${p.animal.weight} kg each`;
     const body = r.lines
       .map((l) => `• ${l.feed.name}: ${f1(l.asFedPct)}% = ${f2(kgOf(l))} kg${mode !== "wanda" ? ` (${f2(l.asFedKg)} kg/animal/day)` : ""}`)
       .join("\n");
@@ -91,7 +96,15 @@ export default function ResultView(p: Props) {
         <h1>{name}</h1>
         <p>Goat TMR Calculator · {new Date().toLocaleString("en-GB")}</p>
       </div>
-      <h2 className="no-print">{mode === "check" ? "Your mix: what is in it" : `Result: ${mode === "wanda" ? "wanda formula" : "TMR formula"}`}</h2>
+      <h2 className="no-print">
+        {p.heading ?? (mode === "check" ? "Your mix: what is in it" : `Result: ${mode === "wanda" ? "wanda formula" : "TMR formula"}`)}
+      </h2>
+      {p.compare && (
+        <p className="muted">
+          Same ingredients as your mix, changed as little as possible to meet the requirement. Kg in batch are for the same
+          batch size as yours.
+        </p>
+      )}
 
       {r.shortfalls.length > 0 ? (
         <div className="alert">
@@ -111,7 +124,7 @@ export default function ResultView(p: Props) {
           </ul>
         </div>
       ) : (
-        <div className="ok">✓ {mode === "check" ? "Your mix meets all requirements for this category." : "All requirements met at the lowest cost for your rates."}</div>
+        <div className="ok">✓ {mode === "check" ? "Your mix meets all requirements for this category." : p.compare ? "All requirements met with the smallest change to your mix." : "All requirements met at the lowest cost for your rates."}</div>
       )}
 
       <div className="tiles">
@@ -119,8 +132,12 @@ export default function ResultView(p: Props) {
         {mode !== "wanda" ? (
           <>
             <div><small>Cost per animal per day</small><b>{rs(r.costPerAnimalDay)}</b></div>
-            <div><small>Feed per animal per day</small><b>{f2(r.lines.reduce((s, l) => s + l.asFedKg, 0))} kg</b><small>{f2(r.dmPerAnimal ?? t.dmiKg)} kg dry matter{mode === "check" ? ` (need ${f2(t.dmiKg)})` : ""}</small></div>
-            <div><small>{mode === "check" ? "Total mixed" : "Total to mix"} ({p.animals} × {p.days} d)</small><b>{f1(batchTotal)} kg</b><small>{rs(batchTotal * r.costPerKgAsFed)}</small></div>
+            <div><small>Feed per animal per day</small><b>{f2(r.lines.reduce((s, l) => s + l.asFedKg, 0))} kg</b><small>{f2(t.dmiKg)} kg dry matter</small></div>
+            {ownBatch != null ? (
+              <div><small>Your batch</small><b>{f1(batchTotal)} kg</b><small>{lasts}</small></div>
+            ) : (
+              <div><small>Total to mix ({p.animals} × {p.days} d)</small><b>{f1(batchTotal)} kg</b><small>{rs(batchTotal * r.costPerKgAsFed)}</small></div>
+            )}
           </>
         ) : (
           <div><small>Batch</small><b>{f1(batchTotal)} kg</b><small>{rs(batchTotal * r.costPerKgAsFed)}</small></div>
@@ -132,6 +149,7 @@ export default function ResultView(p: Props) {
           <thead>
             <tr>
               <th>Ingredient</th>
+              {p.compare && <th>Your mix %</th>}
               <th>% as fed</th>
               <th>% DM</th>
               {mode !== "wanda" && <th>kg/animal/day</th>}
@@ -143,17 +161,32 @@ export default function ResultView(p: Props) {
             {r.lines.map((l) => (
               <tr key={l.feed.id}>
                 <td>{l.feed.name}</td>
-                <td><b>{f1(l.asFedPct)}</b></td>
+                {p.compare && <td>{f1(p.compare.find((c) => c.id === l.feed.id)?.asFedPct ?? 0)}</td>}
+                <td><b>{f1(l.asFedPct)}</b>{p.compare && <Change from={p.compare.find((c) => c.id === l.feed.id)?.asFedPct ?? 0} to={l.asFedPct} />}</td>
                 <td>{f1(l.dmPct)}</td>
                 {mode !== "wanda" && <td>{f2(l.asFedKg)}</td>}
                 <td>{f2(kgOf(l))}</td>
                 <td>{l.price}</td>
               </tr>
             ))}
+            {p.compare
+              ?.filter((c) => c.asFedPct > 0 && !r.lines.some((l) => l.feed.id === c.id))
+              .map((c) => (
+                <tr key={c.id} className="dropped">
+                  <td>{c.name}</td>
+                  <td>{f1(c.asFedPct)}</td>
+                  <td><b>0</b> <small className="muted">removed</small></td>
+                  <td>0</td>
+                  {mode !== "wanda" && <td>0</td>}
+                  <td>0</td>
+                  <td />
+                </tr>
+              ))}
           </tbody>
           <tfoot>
             <tr>
               <td>Total</td>
+              {p.compare && <td>100</td>}
               <td>100</td>
               <td>100</td>
               {mode !== "wanda" && <td>{f2(r.lines.reduce((s, l) => s + l.asFedKg, 0))}</td>}
@@ -208,4 +241,10 @@ export default function ResultView(p: Props) {
       </div>
     </section>
   );
+}
+
+function Change({ from, to }: { from: number; to: number }) {
+  const d = to - from;
+  if (Math.abs(d) < 0.5) return null;
+  return <small className={d > 0 ? "up" : "down"}> {d > 0 ? "▲" : "▼"} {Math.abs(d).toFixed(1)}</small>;
 }

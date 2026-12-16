@@ -17,6 +17,13 @@ const PENALTY = {
   caPHi: 1e5,
 };
 
+/**
+ * Cost of moving one whole unit (100% of DM) away from the farmer's share.
+ * Far below the nutrient penalties, so needs are met first, then the mix
+ * stays as close to the farmer's own as possible.
+ */
+const ANCHOR_WEIGHT = 1000;
+
 /** Price per kg of dry matter from price per kg as fed. */
 export const pricePerKgDM = (price: number, dm: number) => (dm > 0 ? price / (dm / 100) : 0);
 
@@ -32,6 +39,12 @@ export function formulate(
   t: Targets,
   /** Wanda is roughly half of a TMR, so ration safety limits double inside a wanda. */
   limitScale = 1,
+  /**
+   * "Balance my mix": the farmer's own share of each feed (fraction of DM, by
+   * feed id). The solver then stays as close as it can to these shares while
+   * meeting the requirement, instead of chasing the lowest cost.
+   */
+  anchor?: Record<string, number>,
 ): SolveResult {
   const items = selections
     .map((s) => ({ s, f: feedsById.get(s.feedId) }))
@@ -79,7 +92,8 @@ export function formulate(
   const variables: Record<string, Record<string, number>> = {};
   items.forEach(({ f, s }, i) => {
     const v: Record<string, number> = {
-      cost: pricePerKgDM(s.price, f.dm),
+      // with an anchor, cost only breaks ties between equally close mixes
+      cost: pricePerKgDM(s.price, f.dm) * (anchor ? 0.01 : 1),
       total: 1,
       cp: f.cp,
       me: f.me,
@@ -100,6 +114,13 @@ export function formulate(
     if (s.minPct && s.minPct > 0) {
       v[`min${i}`] = 1;
       constraints[`min${i}`] = { min: s.minPct / 100 };
+    }
+    if (anchor) {
+      // x - up + down = farmer's share; every point of change costs ANCHOR_WEIGHT
+      v[`dev${i}`] = 1;
+      constraints[`dev${i}`] = { equal: anchor[f.id] ?? 0 };
+      variables[`up${i}`] = { cost: ANCHOR_WEIGHT, [`dev${i}`]: -1 };
+      variables[`dn${i}`] = { cost: ANCHOR_WEIGHT, [`dev${i}`]: 1 };
     }
     variables[`x${i}`] = v;
   });
@@ -228,7 +249,6 @@ export function checkMix(
   selections: Selection[],
   t: Targets,
   animals: number,
-  days: number,
 ): SolveResult {
   const items = selections
     .map((s) => ({ s, f: feedsById.get(s.feedId), kg: Math.max(0, s.kg ?? 0) }))
@@ -242,57 +262,32 @@ export function checkMix(
     costPerKgDM: 0,
     costPerAnimalDay: 0,
   };
+  // An ingredient the farmer mixed must never drop out silently: if it has no DM %, say so.
+  const noDm = selections
+    .filter((s) => (s.kg ?? 0) > 0)
+    .map((s) => feedsById.get(s.feedId))
+    .filter((f): f is Feed => !!f && !(Number(f.dm) > 0));
+  if (noDm.length > 0)
+    return {
+      ...empty,
+      error: `${noDm.map((f) => f.name).join(", ")}: dry matter (DM %) is empty or 0. Open the Ingredients tab, edit it and fill DM % (for example about 90 for dry fodder, 20 to 25 for green fodder).`,
+    };
   if (items.length === 0) return { ...empty, error: "Type the kg you mixed for at least one ingredient." };
 
-  const head = Math.max(1, animals) * Math.max(1, days);
   const totalAsFed = items.reduce((a, x) => a + x.kg, 0);
   const dmKgOf = (x: { f: Feed; kg: number }) => (x.kg * x.f.dm) / 100;
   const totalDM = items.reduce((a, x) => a + dmKgOf(x), 0);
+  const parts = items.map((x) => ({ f: x.f, price: x.s.price, frac: dmKgOf(x) / totalDM }));
 
-  const lines: SolvedLine[] = items
-    .map((x) => ({
-      feed: x.f,
-      price: x.s.price,
-      dmPct: (dmKgOf(x) / totalDM) * 100,
-      asFedPct: (x.kg / totalAsFed) * 100,
-      dmKg: dmKgOf(x) / head,
-      asFedKg: x.kg / head,
-    }))
-    .sort((a, b) => b.asFedPct - a.asFedPct);
-
-  const analysis = analyze(items.map((x) => ({ f: x.f, frac: dmKgOf(x) / totalDM })));
-  const totalCost = items.reduce((a, x) => a + x.kg * x.s.price, 0);
-  const dmPerAnimal = totalDM / head;
-  const shortfalls = findShortfalls(analysis, t);
-  if (t.dmiKg > 0) {
-    if (dmPerAnimal < t.dmiKg * 0.9)
-      shortfalls.push({
-        key: "dmiLo",
-        label: "Feed per animal (too little)",
-        need: t.dmiKg,
-        got: dmPerAnimal,
-        unit: " kg DM",
-        advice: "The batch is not enough for this many animals and days. Mix more, or the animals will eat less than they need.",
-      });
-    if (dmPerAnimal > t.dmiKg * 1.2)
-      shortfalls.push({
-        key: "dmiHi",
-        label: "Feed per animal (more than they can eat)",
-        need: t.dmiKg,
-        got: dmPerAnimal,
-        unit: " kg DM",
-        advice: "Goats cannot eat this much; expect leftovers. Mix less, or it will last more days.",
-      });
-  }
+  // The kg typed are one whole batch. Each animal eats its required dry
+  // matter per day of this mix; the batch lasts as long as its DM allows.
+  const res = buildResult(parts, t);
+  const dailyDM = t.dmiKg * Math.max(1, animals);
   return {
-    ok: true,
-    lines,
-    analysis,
-    shortfalls: [...shortfalls, ...findExcess(analysis, t)],
-    costPerKgAsFed: totalCost / totalAsFed,
-    costPerKgDM: totalCost / totalDM,
-    costPerAnimalDay: totalCost / head,
-    dmPerAnimal,
+    ...res,
+    shortfalls: [...res.shortfalls, ...findExcess(res.analysis, t)],
+    batchKg: totalAsFed,
+    batchDays: dailyDM > 0 ? totalDM / dailyDM : undefined,
   };
 }
 

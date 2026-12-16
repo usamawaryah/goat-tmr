@@ -133,6 +133,8 @@ export interface SolveResult {
   costPerKgAsFed: number;
   costPerKgDM: number;
   costPerAnimalDay: number;
-  /** "Check my mix": kg of dry matter each animal gets per day from the batch. */
-  dmPerAnimal?: number;
+  /** "Check my mix": the farmer's whole batch, kg as fed. */
+  batchKg?: number;
+  /** "Check my mix": days the batch lasts for the number of animals, at the required intake. */
+  batchDays?: number;
 }
