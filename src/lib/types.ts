@@ -37,6 +37,7 @@ export interface Feed {
   corrected?: boolean;
   added?: boolean;
   custom?: boolean;
+  aliases?: string[]; // other spellings, for search
 }
 
 export type CategoryId =

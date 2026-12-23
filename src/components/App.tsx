@@ -40,6 +40,12 @@ export default function App() {
         </nav>
       </header>
       <main>
+        {store.saveFailed && (
+          <p className="warn" role="alert">
+            This browser could not save your changes. They will be lost when you close the page. Check that you are not in a
+            private window and that the browser storage is not full.
+          </p>
+        )}
         {!store.ready ? null : tab === "tmr" || tab === "wanda" || tab === "check" ? (
           <Formulator key={tab} mode={tab} feeds={feeds} store={store} onSaved={() => setTab("saved")} />
         ) : tab === "library" ? (

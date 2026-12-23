@@ -20,7 +20,9 @@ Make a wanda first (Make Wanda tab), save it as an ingredient, then use it with 
 - `src/lib/solver.ts`: linear programming (javascript-lp-solver) on dry matter fractions, with soft nutrient
   targets so the closest mix and its shortfalls can be reported.
 
-Saved formulas, edited values and rates are kept in the browser (localStorage) for now.
+Saved formulas, own ingredients, edited values and rates are kept in the browser (localStorage) for now, so they do not
+show in another browser or device. Ingredients everyone needs belong in `feeds.json` (via the script); `aliases` are other
+spellings, and a farmer's own copy with the same name replaces such a built-in one.
 
 ## Develop
 

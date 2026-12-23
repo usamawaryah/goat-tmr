@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { DEFAULT_FEEDS, GROUP_LABELS, GROUP_ORDER } from "@/lib/feeds";
-import { newId, type Store } from "@/lib/storage";
+import { matchesFeed, newId, type Store } from "@/lib/storage";
 import type { Feed, FeedGroup } from "@/lib/types";
 
 const COLS: { k: keyof Feed; label: string }[] = [
@@ -47,7 +47,7 @@ export default function Library({ feeds, store }: { feeds: Feed[]; store: Store 
   const defaults = new Map(DEFAULT_FEEDS.map((f) => [f.id, f]));
 
   const list = feeds.filter(
-    (f) => (group === "all" || f.group === group) && f.name.toLowerCase().includes(q.trim().toLowerCase()),
+    (f) => (group === "all" || f.group === group) && matchesFeed(f, q),
   );
 
   const saveEdit = () => {
@@ -81,7 +81,9 @@ export default function Library({ feeds, store }: { feeds: Feed[]; store: Store 
         <h2>Ingredient library</h2>
         <p className="muted">
           Values are on dry matter basis (except DM %). From Dr Umair&apos;s sheet, with obvious errors corrected (marked
-          <span className="badge">fixed</span>). Edit any value to match your own lab report; your changes stay in this browser.
+          <span className="badge">fixed</span>). Edit any value to match your own lab report.
+          Ingredients you add and values you change are saved <b>only in this browser on this device</b>: they do not show in
+          another browser or on your phone.
         </p>
         <div className="row">
           <input className="search" type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
