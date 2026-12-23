@@ -51,6 +51,12 @@ by['Wanda Market'].update(dm=90)
 # extra additives not in sheet
 out.append(dict(id='salt',name='Salt (common)',dm=99,cp=0,ee=0,cf=0,ndf=0,adf=0,ash=99,tdn=0,me=0,nel=0,nem=0,neg=0,ca=0,p=0,group='mineral',added=True))
 out.append(dict(id='ammonium-chloride',name='Ammonium chloride',dm=99,cp=0,ee=0,cf=0,ndf=0,adf=0,ash=0,tdn=0,me=0,nel=0,nem=0,neg=0,ca=0,p=0,group='additive',added=True))
+# legume straws the farmer buys, not in sheet (typical averages, not lab values)
+for i,n,cf,ndf,adf,ash,tdn,me,ca,p,al in [
+  ('mongi-ka-kara','Mongi ka kara',35,55,42,9,48,1.74,1.2,0.15,['Monji ka kara', 'Moongi ka kara', 'Mungi ka kara', 'Mongi ka missa', 'Mungi ka missa', 'Moong straw', 'Mung bean straw']),
+  ('masar-ka-missa','Masar ka missa',36,52,38,8,52,1.88,1.0,0.12,['Masoor ka missa', 'Masur ka missa', 'Masar ka kara', 'Lentil straw']),
+]:
+  out.append(dict(id=i,name=n,dm=90,cp=8,ee=1.5,cf=cf,ndf=ndf,adf=adf,ash=ash,tdn=tdn,me=me,**ne(me),ca=ca,p=p,group='dry',added=True,maxPct=30,aliases=al))
 # limits as % of DM (max) and flags
 lim={'urea':1,'molasses':10,'cotton-seed-cake-undec':20,'castor-seed-cake':5,'guar-meal':10,'mango-seed-kernels-fresh':10,
  'feather-meal':3,'blood-meal':3,'fish-meal':5,'bone-meal':2,'dcp':2,'mineral-mix':2,'calcium-carbonate':2,'salt':1,

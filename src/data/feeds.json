@@ -1931,5 +1931,62 @@
   "group": "additive",
   "added": true,
   "maxPct": 1
+ },
+ {
+  "id": "mongi-ka-kara",
+  "name": "Mongi ka kara",
+  "dm": 90,
+  "cp": 8,
+  "ee": 1.5,
+  "cf": 35,
+  "ndf": 55,
+  "adf": 42,
+  "ash": 9,
+  "tdn": 48,
+  "me": 1.74,
+  "nel": 1.03,
+  "nem": 0.9,
+  "neg": 0.36,
+  "ca": 1.2,
+  "p": 0.15,
+  "group": "dry",
+  "added": true,
+  "maxPct": 30,
+  "aliases": [
+   "Monji ka kara",
+   "Moongi ka kara",
+   "Mungi ka kara",
+   "Mongi ka missa",
+   "Mungi ka missa",
+   "Moong straw",
+   "Mung bean straw"
+  ]
+ },
+ {
+  "id": "masar-ka-missa",
+  "name": "Masar ka missa",
+  "dm": 90,
+  "cp": 8,
+  "ee": 1.5,
+  "cf": 36,
+  "ndf": 52,
+  "adf": 38,
+  "ash": 8,
+  "tdn": 52,
+  "me": 1.88,
+  "nel": 1.13,
+  "nem": 1.04,
+  "neg": 0.49,
+  "ca": 1.0,
+  "p": 0.12,
+  "group": "dry",
+  "added": true,
+  "maxPct": 30,
+  "aliases": [
+   "Masoor ka missa",
+   "Masur ka missa",
+   "Masar ka kara",
+   "Lentil straw"
+  ]
  }
 ]

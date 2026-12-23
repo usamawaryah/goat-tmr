@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_FEEDS } from "./feeds";
 import type { Mode, AnimalInput, Feed, Selection, SolveResult, Targets } from "./types";
 
@@ -26,21 +26,29 @@ export interface AppData {
 const KEY = "goat-tmr:v1";
 const EMPTY: AppData = { overrides: {}, customFeeds: [], prices: {}, history: [] };
 
-function load(): AppData {
+/** What is stored now, or null when nothing readable is there. */
+function load(): AppData | null {
+  let raw: string | null = null;
   try {
-    const raw = window.localStorage.getItem(KEY);
-    if (!raw) return EMPTY;
-    return { ...EMPTY, ...JSON.parse(raw) };
+    raw = window.localStorage.getItem(KEY);
+    return raw ? { ...EMPTY, ...JSON.parse(raw) } : null;
   } catch {
-    return EMPTY;
+    // keep unreadable data aside, so the next save does not wipe it
+    try {
+      if (raw) window.localStorage.setItem(KEY + ":unreadable", raw);
+    } catch {
+      /* storage blocked */
+    }
+    return null;
   }
 }
 
-function save(d: AppData) {
+function save(d: AppData): boolean {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(d));
+    return true;
   } catch {
-    /* storage full or blocked: keep working in memory */
+    return false; // storage full or blocked: keep working in memory
   }
 }
 
@@ -51,22 +59,53 @@ function save(d: AppData) {
 export function useAppData() {
   const [data, setData] = useState<AppData>(EMPTY);
   const [ready, setReady] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const current = useRef<AppData>(EMPTY);
+  const unsaved = useRef(false);
+
   useEffect(() => {
-    setData(load());
+    const refresh = () => {
+      current.current = load() ?? EMPTY;
+      setData(current.current);
+    };
+    refresh();
     setReady(true);
+    // another tab of the app saved something
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === KEY && !unsaved.current) refresh();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
+
   const update = useCallback((fn: (d: AppData) => AppData) => {
-    setData((prev) => {
-      const next = fn(prev);
-      save(next);
-      return next;
-    });
+    // Start from what is stored, not from this tab's copy: a tab left open
+    // must not overwrite ingredients added in another tab.
+    const base = unsaved.current ? current.current : (load() ?? current.current);
+    const next = fn(base);
+    current.current = next;
+    unsaved.current = !save(next);
+    setData(next);
+    setSaveFailed(unsaved.current);
   }, []);
-  return { data, update, ready };
+
+  return { data, update, ready, saveFailed };
+}
+
+const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+
+/** Search by name, or by another spelling of it. */
+export function matchesFeed(f: Feed, query: string): boolean {
+  const q = plain(query);
+  return [f.name, ...(f.aliases ?? [])].some((n) => plain(n).includes(q));
 }
 
 export function mergedFeeds(d: AppData): Feed[] {
-  const base = DEFAULT_FEEDS.map((f) => (d.overrides[f.id] ? { ...f, ...d.overrides[f.id] } : f));
+  const own = new Set(d.customFeeds.map((f) => plain(f.name)));
+  const base = DEFAULT_FEEDS
+    // Farmers added these themselves before they were built in: their own copy wins.
+    .filter((f) => !f.aliases || ![f.name, ...f.aliases].some((n) => own.has(plain(n))))
+    .map((f) => (d.overrides[f.id] ? { ...f, ...d.overrides[f.id] } : f));
   return [...base, ...d.customFeeds];
 }
 

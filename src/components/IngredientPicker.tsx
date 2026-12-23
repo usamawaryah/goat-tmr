@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { GROUP_LABELS, GROUP_ORDER } from "@/lib/feeds";
+import { matchesFeed } from "@/lib/storage";
 import type { Feed, Selection } from "@/lib/types";
 
 interface Props {
@@ -25,10 +26,10 @@ export default function IngredientPicker({ feeds, selected, prices, onChange, am
   const patch = (id: string, p: Partial<Selection>) =>
     onChange(selected.map((s) => (s.feedId === id ? { ...s, ...p } : s)));
 
-  const query = q.trim().toLowerCase();
+  const query = q.trim();
   const groups = GROUP_ORDER.map((g) => ({
     g,
-    items: feeds.filter((f) => f.group === g && (!query || f.name.toLowerCase().includes(query))),
+    items: feeds.filter((f) => f.group === g && (!query || matchesFeed(f, query))),
   })).filter((x) => x.items.length > 0);
 
   return (
